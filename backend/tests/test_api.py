@@ -1,11 +1,13 @@
 import os
 import sys
+import hashlib
+import hmac
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 os.environ["DATABASE_URL"] = "sqlite:///./test_stockflow.db"
 if os.path.exists("test_stockflow.db"):
     os.remove("test_stockflow.db")
 from fastapi.testclient import TestClient
-from app.main import SessionLocal, User, app, password_hash
+from app.main import AUTH_SECRET, SessionLocal, User, app, password_hash
 
 client = TestClient(app)
 
@@ -118,6 +120,13 @@ def test_purchase_order_line_and_receiving_flow():
 def test_auth_me_rejects_missing_or_invalid_token():
     assert client.get("/api/auth/me").status_code == 401
     assert client.get("/api/auth/me", headers={"Authorization": "Bearer invalid"}).status_code == 401
+
+
+def test_auth_me_rejects_signed_malformed_payload():
+    for payload in ("a", "_w=="):
+        signature = hmac.new(AUTH_SECRET.encode(), payload.encode(), hashlib.sha256).hexdigest()
+        response = client.get("/api/auth/me", headers={"Authorization": f"Bearer {payload}.{signature}"})
+        assert response.status_code == 401
 
 
 def test_inactive_user_cannot_login():
